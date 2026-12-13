@@ -303,7 +303,7 @@ const hasBuiltinGoogle = () => DEFAULT_GOOGLE.id.indexOf("__") !== 0;
 
 let db = {
   v: 1, notes: [],
-  settings: { sort: "modified", mdDefault: false, pinTop: true,
+  settings: { sort: "modified", mdDefault: false, pinTop: true, fontScale: 1,
     sync: { type: "none", extra: "none", lastSync: 0, lastError: "",
       google: { clientId: "", clientSecret: "", refresh: "" },
       webdav: { url: "", user: "", pass: "" },
@@ -415,6 +415,24 @@ function renderList() {
   renderNav();
 }
 
+const FONT_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
+const FONT_NAMES = { 0.8: "sehr klein", 0.9: "klein", 1: "normal", 1.1: "etwas größer", 1.2: "groß", 1.35: "größer", 1.5: "sehr groß", 1.7: "riesig" };
+function applyFont() {
+  const f = db.settings.fontScale || 1;
+  document.documentElement.style.zoom = f;
+  // Breite für die Handy-Ansicht passend zur Vergrößerung
+  document.documentElement.style.setProperty("--fs", f);
+}
+function setFont(f, quiet) {
+  const i = FONT_STEPS.indexOf(f);
+  db.settings.fontScale = i < 0 ? 1 : f; applyFont(); persist();
+  if (!quiet) toast("Schriftgröße: " + FONT_NAMES[db.settings.fontScale]);
+  const r = document.getElementById("sFont"); if (r) { r.value = FONT_STEPS.indexOf(db.settings.fontScale); const l = document.getElementById("sFontL"); if (l) l.textContent = FONT_NAMES[db.settings.fontScale]; }
+}
+function stepFont(d) {
+  const i = Math.max(0, FONT_STEPS.indexOf(db.settings.fontScale || 1));
+  setFont(FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, i + d))]);
+}
 function lastEdited() {
   let best = null;
   for (const n of db.notes) if (!n.purged && !n.deleted && (!best || n.modified > best.modified)) best = n;
@@ -629,6 +647,9 @@ function doAction(a) {
   else if (a === "import") importFiles();
   else if (a === "export") exportAll();
   else if (a === "preview") $("pvBtn").click();
+  else if (a === "zoomIn") stepFont(1);
+  else if (a === "zoomOut") stepFont(-1);
+  else if (a === "zoomReset") setFont(1);
 }
 
 $("newBtn").onclick = $("fab").onclick = newNote;
@@ -701,6 +722,9 @@ document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "n" && PLATFORM !== "mac") { e.preventDefault(); newNote(); }
   else if (mod && e.key.toLowerCase() === "f" && PLATFORM !== "mac") { e.preventDefault(); doAction("find"); }
+  else if (mod && (e.key === "+" || e.key === "=")) { e.preventDefault(); stepFont(1); }
+  else if (mod && e.key === "-") { e.preventDefault(); stepFont(-1); }
+  else if (mod && e.key === "0") { e.preventDefault(); setFont(1); }
   else if (e.key === "Escape" && closeDlg()) e.preventDefault();
 });
 
@@ -1203,6 +1227,8 @@ function openSettings(pickType) {
       <div class="btns"><button class="btn light" id="xSave">Speichern &amp; abgleichen</button></div>` : ""}
     ${s.extra === "folder" && s.type !== "folder" ? `<div class="row"><label>${f.path ? "📁 " + esc(f.label || f.path) : "Noch kein Ordner gewählt"}</label><button class="btn light" id="xPick">${f.path ? "Ändern" : "Ordner wählen"}</button></div>` : ""}` : ""}
     <h3>Notizen</h3>
+    <div class="row"><label>Schriftgröße <span class="hint" id="sFontL">${FONT_NAMES[S.fontScale || 1]}</span></label></div>
+    <div class="row"><span style="font-size:13px">A</span><input type="range" id="sFont" min="0" max="${FONT_STEPS.length - 1}" step="1" value="${Math.max(0, FONT_STEPS.indexOf(S.fontScale || 1))}" style="flex:1;accent-color:var(--bd)"><span style="font-size:22px">A</span></div>
     <div class="row"><label>Sortieren nach</label><select id="sSort">
       <option value="modified">zuletzt geändert</option><option value="created">erstellt</option><option value="alpha">Titel A–Z</option></select></div>
     <div class="row"><label>Angeheftete Notizen immer oben</label><input type="checkbox" class="sw" id="sPin" ${S.pinTop !== false ? "checked" : ""}></div>
@@ -1214,6 +1240,7 @@ function openSettings(pickType) {
   `);
   d.querySelector("#sSort").value = S.sort;
   d.querySelector("#sSort").onchange = e => { S.sort = e.target.value; persist(); renderList(); };
+  d.querySelector("#sFont").oninput = e => setFont(FONT_STEPS[+e.target.value], true);
   d.querySelector("#sPin").onchange = e => { S.pinTop = e.target.checked; persist(); renderList(); };
   d.querySelector("#sMd").onchange = e => { S.mdDefault = e.target.checked; persist(); };
   d.querySelector("#sImp").onclick = importFiles;
@@ -1276,6 +1303,7 @@ async function start() {
     if (raw) { const j = JSON.parse(raw); if (j && Array.isArray(j.notes)) { db.notes = j.notes; if (j.settings) deepMerge(db.settings, j.settings); } }
   } catch (e) { toast("Notizen konnten nicht geladen werden: " + e.message); }
   cleanupEmpty(null);
+  applyFont();
   renderList(); renderEditor(); renderSyncLine();
   if (window.innerWidth > 680) { const f = visibleNotes()[0]; if (f) openNote(f.id, false); }
   if (!db.notes.length) {

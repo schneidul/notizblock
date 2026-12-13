@@ -273,6 +273,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func actImport(_ s: Any?) { emit(["type": "action", "action": "import"]) }
     @objc func actExport(_ s: Any?) { emit(["type": "action", "action": "export"]) }
     @objc func actPreview(_ s: Any?) { emit(["type": "action", "action": "preview"]) }
+    @objc func zoomIn(_ s: Any?) { emit(["type": "action", "action": "zoomIn"]) }
+    @objc func zoomOut(_ s: Any?) { emit(["type": "action", "action": "zoomOut"]) }
+    @objc func zoomReset(_ s: Any?) { emit(["type": "action", "action": "zoomReset"]) }
     @objc func reload(_ sender: Any?) { pageReady = false; web.reload() }
     @objc func showData(_ s: Any?) { NSWorkspace.shared.activateFileViewerSelecting([dataFile]) }
 
@@ -326,6 +329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let viewItem = NSMenuItem()
         let view = NSMenu(title: "Darstellung")
         add(view, "Markdown-Vorschau", #selector(actPreview(_:)), "p", [.command, .shift])
+        view.addItem(.separator())
+        add(view, "Schrift größer", #selector(zoomIn(_:)), "+")
+        add(view, "Schrift kleiner", #selector(zoomOut(_:)), "-")
+        add(view, "Originalgröße", #selector(zoomReset(_:)), "0")
+        view.addItem(.separator())
         add(view, "Neu laden", #selector(reload(_:)), "r")
         viewItem.submenu = view
         main.addItem(viewItem)
