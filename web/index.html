@@ -955,9 +955,9 @@ const backends = {
     },
     async folder() {
       if (this.folderId) return this.folderId;
-      const q = encodeURIComponent("name='Notizblock' and mimeType='application/vnd.google-apps.folder' and trashed=false");
-      const r = await this.api("GET", `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&orderBy=createdTime`);
-      if (r.status !== 200) throw new Error("Google Drive: " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
+      const r = await this.api("GET", "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({
+        q: "name = 'Notizblock' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", fields: "files(id)", spaces: "drive" }).toString().replace(/\+/g, "%20"));
+      if (r.status !== 200) throw new Error("Google Drive (Ordner): " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
       if ((r.json.files || []).length) return (this.folderId = r.json.files[0].id);
       const c = await this.api("POST", "https://www.googleapis.com/drive/v3/files?fields=id", { "Content-Type": "application/json; charset=UTF-8" },
         JSON.stringify({ name: "Notizblock", mimeType: "application/vnd.google-apps.folder" }));
@@ -966,10 +966,10 @@ const backends = {
     },
     async find() {
       if (this.fileId) return this.fileId;
-      const q = encodeURIComponent(`name='${FILE}' and trashed=false`);
-      const r = await this.api("GET", `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`);
-      if (r.status !== 200) throw new Error("Google Drive: " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
-      const f = r.json.files || [];
+      const r = await this.api("GET", "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({
+        q: `name = '${FILE}' and trashed = false`, fields: "files(id,modifiedTime)", spaces: "drive" }).toString().replace(/\+/g, "%20"));
+      if (r.status !== 200) throw new Error("Google Drive (Suche): " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
+      const f = (r.json.files || []).sort((a, b) => String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
       this.fileId = f.length ? f[0].id : null;
       return this.fileId;
     },
