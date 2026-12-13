@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notizblock</title>
+<style>
+:root{
+  --bd:#5E1A2B;--bd2:#4A1220;--ac:#8E2A3F;--acl:#C9566E;
+  --bg:#F6EFEC;--card:#fff;--tx:#2a1a1e;--mut:#8a7378;--line:#e8dbd7;--sel:#f1e1e4;--hl:#ffe6a8;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#1a1113;--card:#24171a;--tx:#f2e8ea;--mut:#a68e93;--line:#3b282c;--sel:#3a2127;--hl:#6b5020;--acl:#e07d92;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);
+  font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea,select{font:inherit;color:inherit}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{display:flex;height:100%}
+
+/* Seitenleiste */
+#side{width:220px;background:var(--bd);color:#f6e7ea;display:flex;flex-direction:column;flex:none;
+  padding-top:env(safe-area-inset-top)}
+#side .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;font-weight:700;font-size:18px}
+#side .brand i{width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center;color:var(--bd);font-style:normal;font-size:15px}
+.nav{flex:1;overflow:auto;padding:4px 8px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;text-align:left;color:#f6e7ea;opacity:.88}
+.nav button:hover{background:rgba(255,255,255,.08)}
+.nav button.on{background:rgba(255,255,255,.16);opacity:1;font-weight:600}
+.nav button .cnt{margin-left:auto;font-size:12px;opacity:.7}
+.nav h4{margin:16px 10px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.6;font-weight:600;display:flex;justify-content:space-between}
+.side-foot{padding:10px 8px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12)}
+.side-foot .nav-btn{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;color:#f6e7ea}
+.side-foot .nav-btn:hover{background:rgba(255,255,255,.08)}
+#syncLine{font-size:12px;opacity:.7;padding:2px 10px 6px}
+
+/* Liste */
+#listPane{width:330px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--card)}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 10px;min-height:54px;border-bottom:1px solid var(--line);
+  padding-top:calc(10px + env(safe-area-inset-top))}
+.ib{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:var(--bd);flex:none}
+@media (prefers-color-scheme:dark){.ib{color:var(--acl)}}
+.ib:hover{background:var(--sel)}
+.ib.on{background:var(--bd);color:#fff}
+.ib[disabled]{opacity:.35;pointer-events:none}
+#menuBtn{display:none}
+.search{flex:1;display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:10px;padding:0 10px;height:38px;color:var(--mut)}
+.search svg{width:17px;height:17px}
+.search input{flex:1;border:0;background:none;outline:none;min-width:0;color:var(--tx)}
+#viewTitle{font-size:12px;color:var(--mut);padding:8px 16px 4px;display:flex;justify-content:space-between;align-items:center}
+#viewTitle button{color:var(--ac);font-size:12px}
+#list{flex:1;overflow:auto;padding-bottom:80px}
+.item{padding:11px 16px;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.item:hover{background:var(--bg)}
+.item.on{background:var(--sel)}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:20px}
+.item .x{color:var(--mut);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.item .m{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:11.5px;color:var(--mut);flex-wrap:wrap}
+.item .pin{position:absolute;right:12px;top:12px;color:var(--ac)}
+.item .pin svg{width:15px;height:15px;fill:currentColor}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:0 8px;font-size:11.5px;line-height:19px;color:var(--mut)}
+mark{background:var(--hl);color:inherit;border-radius:2px}
+.empty{color:var(--mut);text-align:center;padding:50px 24px;font-size:14px}
+#fab{display:none;position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:18px;
+  background:var(--bd);color:#fff;box-shadow:0 6px 18px rgba(74,18,32,.35);place-items:center;z-index:5}
+#fab svg{width:26px;height:26px}
+
+/* Editor */
+#edPane{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--card)}
+#edPane .bar{justify-content:flex-end}
+#backBtn{display:none;margin-right:auto}
+.sp{flex:1}
+#edWrap{flex:1;overflow:auto;position:relative}
+#ed{display:block;width:100%;height:100%;border:0;outline:none;resize:none;background:none;padding:22px 28px 60px;
+  font-size:16px;line-height:1.55;max-width:820px;margin:0 auto}
+#pv{padding:22px 28px 60px;max-width:820px;margin:0 auto;font-size:16px;line-height:1.6;word-wrap:break-word}
+#pv h1,#pv h2,#pv h3{line-height:1.25;margin:1em 0 .4em}#pv h1:first-child,#pv h2:first-child{margin-top:0}
+#pv h1{font-size:1.6em}#pv h2{font-size:1.3em}#pv h3{font-size:1.12em}
+#pv a{color:var(--ac)}@media (prefers-color-scheme:dark){#pv a{color:var(--acl)}}
+#pv code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.92em}
+#pv pre{background:var(--bg);padding:12px;border-radius:8px;overflow:auto}#pv pre code{padding:0;background:none}
+#pv blockquote{border-left:3px solid var(--acl);margin:.6em 0;padding:.1em 0 .1em 14px;color:var(--mut)}
+#pv ul,#pv ol{padding-left:1.5em}#pv li.task{list-style:none;margin-left:-1.4em}
+#pv li.task input{accent-color:var(--bd);width:17px;height:17px;vertical-align:-3px;margin-right:8px}
+#pv li.done{color:var(--mut);text-decoration:line-through}
+#pv hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+#pv p{margin:.55em 0}
+#tagbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-top:1px solid var(--line);min-height:46px}
+#tagbar .chip{display:flex;align-items:center;gap:4px;font-size:13px;line-height:24px;padding:0 6px 0 10px}
+#tagbar .chip button{opacity:.6;font-size:15px;width:16px}
+#tagIn{border:0;outline:none;background:none;min-width:120px;flex:1;font-size:14px;padding:4px 0}
+#info{font-size:12px;color:var(--mut);padding:0 18px calc(8px + env(safe-area-inset-bottom))}
+#edEmpty{flex:1;display:grid;place-items:center;color:var(--mut)}
+.trashNote{background:var(--sel);color:var(--tx);padding:10px 18px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.trashNote button{color:var(--ac);font-weight:600}
+.hidden{display:none!important}
+
+/* Dialoge */
+.dlg{position:fixed;inset:0;background:rgba(20,6,10,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.box{background:var(--card);border-radius:16px;width:100%;max-width:520px;max-height:100%;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.box header{display:flex;align-items:center;padding:14px 14px 6px 20px;font-weight:700;font-size:17px}
+.box header .ib{margin-left:auto}
+.box section{padding:6px 20px 14px}
+.box h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:14px 0 8px}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.row label{flex:1}
+.fld{display:block;margin:8px 0}
+.fld span{display:block;font-size:12.5px;color:var(--mut);margin-bottom:3px}
+.fld input,select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);outline:none}
+.fld input:focus{border-color:var(--ac)}
+select{width:auto}
+.btn{background:var(--bd);color:#fff;border-radius:10px;padding:9px 16px;font-weight:600}
+.btn.light{background:var(--sel);color:var(--bd)}@media (prefers-color-scheme:dark){.btn.light{color:var(--tx)}}
+.btn.danger{background:none;color:#b3261e;padding:9px 6px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{flex:1;padding:7px 8px;border-radius:8px;font-size:13.5px;white-space:nowrap}
+.seg button.on{background:var(--bd);color:#fff;font-weight:600}
+.hint{font-size:13px;color:var(--mut);margin:6px 0}
+.status{font-size:13px;padding:8px 11px;border-radius:9px;background:var(--bg);margin:8px 0}
+.status.err{color:#b3261e}
+.code{font:700 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-align:center;padding:14px;background:var(--bg);border-radius:12px;margin:12px 0;user-select:all}
+.sw{appearance:none;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:.2s}
+.sw:checked{background:var(--bd)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.sw:checked::after{left:21px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2a1a1e;color:#fff;
+  padding:9px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
+#toast.show{opacity:.95}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+#scrim{display:none}
+
+/* mittlere Breite: Seitenleiste als Schublade */
+@media (max-width:980px){
+  #side{position:fixed;left:0;top:0;bottom:0;z-index:12;transform:translateX(-100%);transition:transform .22s;width:260px}
+  body.drawer #side{transform:none}
+  body.drawer #scrim{display:block;position:fixed;inset:0;background:rgba(20,6,10,.4);z-index:11}
+  #menuBtn{display:grid}
+}
+/* Handy: Liste oder Editor */
+@media (max-width:680px){
+  #listPane{width:100%;border-right:0}
+  #edPane{display:none}
+  body.editing #listPane{display:none}
+  body.editing #edPane{display:flex}
+  #backBtn{display:grid}
+  #fab{display:grid}
+  body.editing #fab{display:none}
+  #newBtn{display:none}
+  #ed,#pv{padding:16px 18px 60px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand"><i>✎</i>Notizblock</div>
+    <div class="nav" id="nav"></div>
+    <div class="side-foot">
+      <div id="syncLine"></div>
+      <button class="nav-btn" id="syncBtn"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>Jetzt abgleichen</button>
+      <button class="nav-btn" id="setBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+    </div>
+  </aside>
+  <div id="scrim"></div>
+
+  <section id="listPane">
+    <div class="bar">
+      <button class="ib" id="menuBtn" title="Menü"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="q" type="search" placeholder="Suchen" autocomplete="off"></div>
+      <button class="ib" id="newBtn" title="Neue Notiz (⌘N)"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+    </div>
+    <div id="viewTitle"></div>
+    <div id="list"></div>
+  </section>
+
+  <main id="edPane">
+    <div class="bar" id="edBar">
+      <button class="ib" id="backBtn" title="Zurück"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="ib" id="chkBtn" title="Checkliste"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4.5 7 1.2 1.2L8 6M13 7h8M3 15h6v6H3zM13 18h8"/></svg></button>
+      <button class="ib" id="pvBtn" title="Vorschau (Markdown)"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button class="ib" id="pinBtn" title="Anheften"><svg viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg></button>
+      <button class="ib" id="shareBtn" title="Teilen"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+      <button class="ib" id="copyBtn" title="Text kopieren"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>
+      <button class="ib" id="delBtn" title="In den Papierkorb"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+    </div>
+    <div id="trashBar" class="trashNote hidden">Diese Notiz liegt im Papierkorb.
+      <button id="restoreBtn">Wiederherstellen</button><button id="purgeBtn">Endgültig löschen</button></div>
+    <div id="edWrap">
+      <textarea id="ed" spellcheck="true" placeholder="Neue Notiz …"></textarea>
+      <div id="pv" class="hidden"></div>
+    </div>
+    <div id="tagbar"></div>
+    <div id="info"></div>
+    <div id="edEmpty" class="hidden">Keine Notiz ausgewählt</div>
+  </main>
+</div>
+<button id="fab" title="Neue Notiz"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<div id="dlgHost"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ================================================================ Brücke zur App
+const PLATFORM = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge) ? "mac"
+  : (window.AndroidBridge ? "android" : "web");
+let _rid = 0; const _wait = {};
+function post(o) {
+  const s = JSON.stringify(o);
+  if (PLATFORM === "mac") window.webkit.messageHandlers.bridge.postMessage(s);
+  else if (PLATFORM === "android") window.AndroidBridge.post(s);
+}
+function call(cmd, args) {
+  return new Promise((res, rej) => {
+    const id = ++_rid;
+    _wait[id] = { res, rej };
+    post(Object.assign({ cmd, id }, args || {}));
+  });
+}
+window.onNative = function (m) {
+  if (m.type === "reply") {
+    const w = _wait[m.id]; if (!w) return; delete _wait[m.id];
+    if (m.error) w.rej(new Error(m.error)); else w.res(m);
+  } else if (m.type === "toast") toast(m.msg);
+  else if (m.type === "action") doAction(m.action);
+  else if (m.type === "newText") { newNote(); const n = byId(ui.open); if (n) { n.text = m.text; ed.value = m.text; touch(n); renderEditor(); renderList(); } }
+  else if (m.type === "resume") { if (Date.now() - lastSyncTry > 20000) syncSoon(500); }
+};
+
+// Plattform-Funktionen (mit Ersatz für den normalen Browser)
+const io = {
+  async load() {
+    if (PLATFORM === "web") return localStorage.getItem("notizblock") || null;
+    return (await call("load")).data || null;
+  },
+  store(text) {
+    if (PLATFORM === "web") { try { localStorage.setItem("notizblock", text); } catch (e) {} return; }
+    post({ cmd: "store", data: text });
+  },
+  async http(method, url, headers, body) {
+    if (PLATFORM === "web") {
+      const r = await fetch(url, { method, headers, body });
+      return { status: r.status, body: await r.text() };
+    }
+    return call("http", { method, url, headers: headers || {}, body: body == null ? null : body });
+  },
+  async pickImport() {
+    if (PLATFORM === "web") {
+      return new Promise(res => {
+        const i = document.createElement("input"); i.type = "file"; i.accept = ".json,.txt,.md";
+        i.multiple = true;
+        i.onchange = async () => {
+          const files = [];
+          for (const f of i.files) files.push({ name: f.name, text: await f.text() });
+          res({ files });
+        };
+        i.click();
+      });
+    }
+    return call("import");
+  },
+  saveFile(text, name) {
+    if (PLATFORM === "web") {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.download = name; a.click(); return;
+    }
+    post({ cmd: "export", text, name });
+  },
+  share(text) {
+    if (PLATFORM === "web") { if (navigator.share) navigator.share({ text }); else this.copy(text); return; }
+    post({ cmd: "share", text });
+  },
+  copy(text) {
+    if (PLATFORM === "web") { navigator.clipboard.writeText(text); toast("Kopiert"); return; }
+    post({ cmd: "copy", text });
+  },
+  open(url) { if (PLATFORM === "web") window.open(url, "_blank"); else post({ cmd: "open", url }); }
+};
+
+// ================================================================ Daten
+const DEFAULT_GOOGLE = { id: "__GOOGLE_CLIENT_ID__", secret: "__GOOGLE_CLIENT_SECRET__" };
+const hasBuiltinGoogle = () => DEFAULT_GOOGLE.id.indexOf("__") !== 0;
+
+let db = {
+  v: 1, notes: [],
+  settings: { sort: "modified", mdDefault: false,
+    sync: { type: "none", lastSync: 0, lastError: "",
+      google: { clientId: "", clientSecret: "", refresh: "" },
+      webdav: { url: "", user: "", pass: "" },
+      folder: { path: "", label: "" } } }
+};
+const ui = { view: "all", open: null, q: "", preview: false };
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function live() { return db.notes.filter(n => !n.purged); }
+function byId(id) { return db.notes.find(n => n.id === id); }
+function deepMerge(a, b) {
+  for (const k in b) {
+    if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k] && typeof a[k] === "object") deepMerge(a[k], b[k]);
+    else a[k] = b[k];
+  }
+  return a;
+}
+
+let storeTimer = null;
+function persist(now) {
+  clearTimeout(storeTimer);
+  const go = () => io.store(JSON.stringify(db));
+  if (now) go(); else storeTimer = setTimeout(go, 350);
+}
+function touch(n) { n.modified = Date.now(); persist(); syncSoon(4000); }
+
+function titleOf(n) {
+  const l = (n.text || "").split("\n").find(x => x.trim());
+  return l ? l.replace(/^#+\s*/, "").replace(/^[-*]\s+\[[ xX]\]\s*/, "").trim().slice(0, 120) : "Neue Notiz";
+}
+function excerptOf(n) {
+  const lines = (n.text || "").split("\n");
+  const i = lines.findIndex(x => x.trim());
+  return lines.slice(i + 1).map(l => l.replace(/^\s*[-*+]\s+\[[xX]\]\s*/, "☑ ").replace(/^\s*[-*+]\s+\[ \]\s*/, "☐ ").replace(/^\s*[-*+]\s+/, "• "))
+    .join(" ").replace(/\s+/g, " ").replace(/[#*_`>]/g, "").trim().slice(0, 200);
+}
+
+// ================================================================ Liste
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function allTags() {
+  const m = new Map();
+  for (const n of live()) if (!n.deleted) for (const t of n.tags || []) {
+    const k = t.toLowerCase(); const e = m.get(k); if (e) e.c++; else m.set(k, { name: t, c: 1 });
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+
+function visibleNotes() {
+  let ns = live();
+  if (ui.view === "trash") ns = ns.filter(n => n.deleted);
+  else {
+    ns = ns.filter(n => !n.deleted);
+    if (ui.view.startsWith("tag:")) { const t = ui.view.slice(4).toLowerCase(); ns = ns.filter(n => (n.tags || []).some(x => x.toLowerCase() === t)); }
+  }
+  const q = ui.q.trim().toLowerCase();
+  if (q) {
+    const words = q.split(/\s+/);
+    ns = ns.filter(n => {
+      const hay = (n.text + " " + (n.tags || []).join(" ")).toLowerCase();
+      return words.every(w => w.startsWith("tag:") ? (n.tags || []).some(t => t.toLowerCase() === w.slice(4)) : hay.includes(w));
+    });
+  }
+  const s = db.settings.sort;
+  ns.sort((a, b) => {
+    if (ui.view !== "trash" && !!b.pinned - !!a.pinned) return !!b.pinned - !!a.pinned;
+    if (s === "alpha") return titleOf(a).localeCompare(titleOf(b), "de");
+    if (s === "created") return b.created - a.created;
+    return b.modified - a.modified;
+  });
+  return ns;
+}
+
+function hl(text) {
+  const q = ui.q.trim(); let h = esc(text);
+  if (!q) return h;
+  for (const w of q.split(/\s+/)) {
+    if (!w || w.startsWith("tag:")) continue;
+    const re = new RegExp("(" + esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi");
+    h = h.replace(re, "<mark>$1</mark>");
+  }
+  return h;
+}
+
+function fmtDate(t) {
+  const d = new Date(t), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString("de-AT", { day: "numeric", month: "short" });
+  return d.toLocaleDateString("de-AT", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const PIN = '<svg viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>';
+function renderList() {
+  const ns = visibleNotes();
+  const vt = ui.view === "all" ? "Alle Notizen" : ui.view === "trash" ? "Papierkorb" : "# " + ui.view.slice(4);
+  $("viewTitle").innerHTML = `<span>${esc(vt)} · ${ns.length}</span>` +
+    (ui.view === "trash" && ns.length ? '<button id="emptyTrash">Papierkorb leeren</button>' : "");
+  if (!ns.length) {
+    $("list").innerHTML = `<div class="empty">${ui.q ? "Nichts gefunden." : ui.view === "trash" ? "Der Papierkorb ist leer." : "Noch keine Notizen.<br>Tippe auf ＋ für eine neue."}</div>`;
+  } else {
+    $("list").innerHTML = ns.map(n => `<div class="item${n.id === ui.open ? " on" : ""}" data-id="${n.id}">
+      ${n.pinned && ui.view !== "trash" ? `<span class="pin">${PIN}</span>` : ""}
+      <div class="t">${hl(titleOf(n))}</div>
+      <div class="x">${hl(excerptOf(n)) || "&nbsp;"}</div>
+      <div class="m"><span>${fmtDate(n.modified)}</span>${(n.tags || []).slice(0, 4).map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+    </div>`).join("");
+  }
+  renderNav();
+}
+
+function renderNav() {
+  const ns = live();
+  const cAll = ns.filter(n => !n.deleted).length, cTrash = ns.filter(n => n.deleted).length;
+  const tags = allTags();
+  const b = (v, icon, label, c) => `<button data-view="${esc(v)}" class="${ui.view === v ? "on" : ""}">${icon}<span>${esc(label)}</span><span class="cnt">${c || ""}</span></button>`;
+  $("nav").innerHTML =
+    b("all", '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>', "Alle Notizen", cAll) +
+    b("trash", '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>', "Papierkorb", cTrash) +
+    (tags.length ? "<h4>Tags</h4>" + tags.map(t => b("tag:" + t.name, '<svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>', t.name, t.c)).join("") : "");
+}
+
+// ================================================================ Editor
+const ed = $("ed");
+function openNote(id, focus) {
+  ui.open = id;
+  const n = byId(id);
+  ui.preview = !!(n && n.md && n.text.trim());
+  document.body.classList.toggle("editing", !!n);
+  renderEditor();
+  renderList();
+  if (n && focus && !n.deleted) setTimeout(() => ed.focus(), 30);
+}
+
+function renderEditor() {
+  const n = byId(ui.open);
+  const show = !!n && !n.purged;
+  for (const id of ["edBar", "edWrap", "tagbar", "info"]) $(id).classList.toggle("hidden", !show);
+  $("edEmpty").classList.toggle("hidden", show);
+  $("trashBar").classList.toggle("hidden", !(show && n.deleted));
+  if (!show) return;
+  if (ed.value !== n.text) ed.value = n.text;
+  ed.readOnly = !!n.deleted;
+  $("pinBtn").classList.toggle("on", !!n.pinned);
+  $("pvBtn").classList.toggle("on", ui.preview);
+  for (const id of ["pinBtn", "chkBtn", "delBtn"]) $(id).disabled = !!n.deleted;
+  $("chkBtn").disabled = !!n.deleted || ui.preview;
+  ed.classList.toggle("hidden", ui.preview);
+  $("pv").classList.toggle("hidden", !ui.preview);
+  if (ui.preview) $("pv").innerHTML = mdRender(n.text) || '<p style="color:var(--mut)">Leer</p>';
+  renderTags(n); renderInfo(n);
+}
+
+function renderInfo(n) {
+  const t = n.text.trim();
+  const words = t ? t.split(/\s+/).length : 0;
+  $("info").textContent = `${words} ${words === 1 ? "Wort" : "Wörter"} · ${n.text.length} Zeichen · geändert ${new Date(n.modified).toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" })}`;
+}
+
+function renderTags(n) {
+  const ro = !!n.deleted;
+  $("tagbar").innerHTML = (n.tags || []).map((t, i) => `<span class="chip">${esc(t)}${ro ? "" : `<button data-rmtag="${i}" title="Entfernen">×</button>`}</span>`).join("") +
+    (ro ? "" : '<input id="tagIn" placeholder="Tag hinzufügen …" autocomplete="off" autocapitalize="off">');
+}
+
+function addTag(raw) {
+  const n = byId(ui.open); if (!n) return;
+  const ts = raw.split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+  let ch = false;
+  for (const t of ts) if (!(n.tags || []).some(x => x.toLowerCase() === t.toLowerCase())) { (n.tags = n.tags || []).push(t); ch = true; }
+  if (ch) { touch(n); renderTags(n); renderList(); }
+  const ti = $("tagIn"); if (ti) ti.focus();
+}
+
+ed.addEventListener("input", () => {
+  const n = byId(ui.open); if (!n || n.deleted) return;
+  n.text = ed.value; touch(n); renderInfo(n);
+  clearTimeout(ed._lt); ed._lt = setTimeout(renderList, 250);
+});
+// Listen weiterführen beim Zeilenumbruch
+ed.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  const v = ed.value, p = ed.selectionStart;
+  if (p !== ed.selectionEnd) return;
+  const ls = v.lastIndexOf("\n", p - 1) + 1, line = v.slice(ls, p);
+  const m = line.match(/^(\s*)([-*+]\s+\[[ xX]\]\s+|[-*+]\s+|(\d+)([.)])\s+)/);
+  if (!m) return;
+  e.preventDefault();
+  if (line.trim() === m[0].trim()) { // leerer Punkt → Liste beenden
+    ed.setRangeText("", ls, p, "end");
+  } else {
+    let pre = m[1] + m[2];
+    if (/\[[ xX]\]/.test(m[2])) pre = m[1] + m[2].replace(/\[[xX]\]/, "[ ]");
+    else if (m[3]) pre = m[1] + (parseInt(m[3]) + 1) + m[4] + " ";
+    ed.setRangeText("\n" + pre, p, p, "end");
+  }
+  ed.dispatchEvent(new Event("input"));
+});
+
+function toggleChecklist() {
+  const n = byId(ui.open); if (!n || n.deleted) return;
+  const v = ed.value, a = ed.selectionStart, b = ed.selectionEnd;
+  const ls = v.lastIndexOf("\n", a - 1) + 1; let le = v.indexOf("\n", b); if (le < 0) le = v.length;
+  const lines = v.slice(ls, le).split("\n");
+  const all = lines.every(l => /^\s*[-*]\s+\[[ xX]\]\s/.test(l));
+  const out = lines.map(l => all ? l.replace(/^(\s*)[-*]\s+\[[ xX]\]\s/, "$1") : (/^\s*[-*]\s+\[[ xX]\]\s/.test(l) ? l : l.replace(/^(\s*)([-*+]\s+)?/, "$1- [ ] "))).join("\n");
+  ed.setRangeText(out, ls, le, "end"); ed.focus();
+  ed.dispatchEvent(new Event("input"));
+}
+
+// ================================================================ Markdown
+function inline(s) {
+  const codes = [];
+  s = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '$1<a href="$2">$2</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[\s(])_([^_\s][^_]*)_/g, "$1<em>$2</em>")
+    .replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[i] + "</code>");
+}
+function mdRender(src) {
+  const L = src.split("\n"), out = []; let list = null, para = [], code = null;
+  const flushP = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
+  const closeL = () => { if (list) { out.push("</" + list + ">"); list = null; } };
+  const openL = t => { if (list !== t) { closeL(); out.push("<" + t + ">"); list = t; } };
+  L.forEach((l, i) => {
+    if (code !== null) {
+      if (/^\s*```/.test(l)) { out.push("<pre><code>" + esc(code.join("\n")) + "</code></pre>"); code = null; }
+      else code.push(l);
+      return;
+    }
+    let m;
+    if (/^\s*```/.test(l)) { flushP(); closeL(); code = []; return; }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { flushP(); closeL(); const h = Math.min(m[1].length, 3); out.push(`<h${h}>${inline(m[2])}</h${h}>`); return; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flushP(); closeL(); out.push("<hr>"); return; }
+    if ((m = l.match(/^\s*[-*+]\s+\[([ xX])\]\s?(.*)$/))) {
+      flushP(); openL("ul"); const d = m[1] !== " ";
+      out.push(`<li class="task${d ? " done" : ""}"><input type="checkbox" data-line="${i}"${d ? " checked" : ""}>${inline(m[2])}</li>`); return;
+    }
+    if ((m = l.match(/^\s*[-*+]\s+(.*)$/))) { flushP(); openL("ul"); out.push("<li>" + inline(m[1]) + "</li>"); return; }
+    if ((m = l.match(/^\s*\d+[.)]\s+(.*)$/))) { flushP(); openL("ol"); out.push("<li>" + inline(m[1]) + "</li>"); return; }
+    if ((m = l.match(/^>\s?(.*)$/))) { flushP(); closeL(); out.push("<blockquote>" + inline(m[1]) + "</blockquote>"); return; }
+    if (!l.trim()) { flushP(); closeL(); return; }
+    closeL(); para.push(l);
+  });
+  if (code !== null) out.push("<pre><code>" + esc(code.join("\n")) + "</code></pre>");
+  flushP(); closeL();
+  return out.join("");
+}
+$("pv").addEventListener("click", e => {
+  const a = e.target.closest("a");
+  if (a) { e.preventDefault(); io.open(a.getAttribute("href")); return; }
+  const cb = e.target.closest("input[data-line]"); if (!cb) return;
+  const n = byId(ui.open); if (!n || n.deleted) { e.preventDefault(); return; }
+  const L = n.text.split("\n"), i = +cb.dataset.line;
+  L[i] = L[i].replace(/\[([ xX])\]/, (_, c) => c === " " ? "[x]" : "[ ]");
+  n.text = L.join("\n"); touch(n); renderEditor(); renderList();
+});
+
+// ================================================================ Aktionen
+function newNote() {
+  if (ui.view === "trash") ui.view = "all";
+  const n = { id: uid(), text: "", tags: [], pinned: false, md: db.settings.mdDefault, deleted: false, created: Date.now(), modified: Date.now() };
+  if (ui.view.startsWith("tag:")) n.tags.push(ui.view.slice(4));
+  db.notes.push(n); ui.q = ""; $("q").value = "";
+  persist(); openNote(n.id, true);
+}
+function cleanupEmpty(exceptId) {
+  // leere, nie beschriebene Notizen nicht aufheben
+  const before = db.notes.length;
+  db.notes = db.notes.filter(n => n.id === exceptId || n.purged || n.text.trim() || (n.tags || []).length || n.synced);
+  if (db.notes.length !== before) persist();
+}
+function trashNote() {
+  const n = byId(ui.open); if (!n) return;
+  if (!n.text.trim() && !(n.tags || []).length) { db.notes = db.notes.filter(x => x !== n); persist(); }
+  else { n.deleted = true; touch(n); toast("In den Papierkorb gelegt"); }
+  ui.open = null; document.body.classList.remove("editing"); renderEditor(); renderList();
+}
+function restoreNote() { const n = byId(ui.open); if (!n) return; n.deleted = false; touch(n); renderEditor(); renderList(); toast("Wiederhergestellt"); }
+function purge(n) { n.purged = true; n.text = ""; n.tags = []; n.deleted = true; touch(n); }
+function purgeNote() {
+  const n = byId(ui.open); if (!n) return;
+  confirmDlg("Endgültig löschen?", "Die Notiz wird auf allen Geräten gelöscht und lässt sich nicht wiederherstellen.", "Löschen", () => {
+    purge(n); ui.open = null; document.body.classList.remove("editing"); renderEditor(); renderList();
+  });
+}
+function emptyTrash() {
+  const ns = live().filter(n => n.deleted);
+  confirmDlg("Papierkorb leeren?", `${ns.length} ${ns.length === 1 ? "Notiz wird" : "Notizen werden"} endgültig gelöscht – auch auf allen anderen Geräten.`, "Leeren", () => {
+    ns.forEach(purge); if (ns.some(n => n.id === ui.open)) ui.open = null; renderEditor(); renderList();
+  });
+}
+function goBack() {
+  if (closeDlg()) return true;
+  if (document.body.classList.contains("drawer")) { document.body.classList.remove("drawer"); return true; }
+  if (document.body.classList.contains("editing") && window.innerWidth <= 680) {
+    document.body.classList.remove("editing"); cleanupEmpty(null); ui.open = null; renderList(); return true;
+  }
+  if (ui.q) { ui.q = ""; $("q").value = ""; renderList(); return true; }
+  if (ui.view !== "all") { ui.view = "all"; renderList(); return true; }
+  return false;
+}
+window.onBack = goBack;
+function doAction(a) {
+  if (a === "new") newNote();
+  else if (a === "find") { $("q").focus(); $("q").select(); }
+  else if (a === "sync") syncNow(true);
+  else if (a === "settings") openSettings();
+  else if (a === "import") importFiles();
+  else if (a === "export") exportAll();
+  else if (a === "preview") $("pvBtn").click();
+}
+
+$("newBtn").onclick = $("fab").onclick = newNote;
+$("backBtn").onclick = goBack;
+$("menuBtn").onclick = () => document.body.classList.add("drawer");
+$("scrim").onclick = () => document.body.classList.remove("drawer");
+$("q").addEventListener("input", e => { ui.q = e.target.value; renderList(); });
+$("q").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const f = visibleNotes()[0]; if (f) openNote(f.id, false); }
+  if (e.key === "Escape") { ui.q = ""; e.target.value = ""; renderList(); }
+});
+$("list").addEventListener("click", e => {
+  if (e.target.id === "emptyTrash") return emptyTrash();
+  const it = e.target.closest(".item"); if (!it) return;
+  cleanupEmpty(it.dataset.id); openNote(it.dataset.id, false);
+});
+$("viewTitle").addEventListener("click", e => { if (e.target.id === "emptyTrash") emptyTrash(); });
+$("nav").addEventListener("click", e => {
+  const b = e.target.closest("button[data-view]"); if (!b) return;
+  ui.view = b.dataset.view; document.body.classList.remove("drawer", "editing");
+  cleanupEmpty(null); ui.open = null; renderEditor(); renderList();
+});
+$("pinBtn").onclick = () => { const n = byId(ui.open); if (!n) return; n.pinned = !n.pinned; touch(n); renderEditor(); renderList(); };
+$("pvBtn").onclick = () => {
+  const n = byId(ui.open); if (!n) return;
+  ui.preview = !ui.preview;
+  if (n.md !== ui.preview && !n.deleted) { n.md = ui.preview; persist(); }
+  renderEditor();
+};
+$("chkBtn").onclick = toggleChecklist;
+$("shareBtn").onclick = () => { const n = byId(ui.open); if (n) io.share(n.text); };
+$("copyBtn").onclick = () => { const n = byId(ui.open); if (n) io.copy(n.text); };
+$("delBtn").onclick = trashNote;
+$("restoreBtn").onclick = restoreNote;
+$("purgeBtn").onclick = purgeNote;
+$("tagbar").addEventListener("click", e => {
+  const b = e.target.closest("[data-rmtag]");
+  if (b) { const n = byId(ui.open); n.tags.splice(+b.dataset.rmtag, 1); touch(n); renderTags(n); renderList(); return; }
+  const ti = $("tagIn"); if (ti && e.target === $("tagbar")) ti.focus();
+});
+$("tagbar").addEventListener("keydown", e => {
+  if (e.target.id !== "tagIn") return;
+  if (e.key === "Enter" || e.key === "," || (e.key === " " && e.target.value.trim())) { e.preventDefault(); addTag(e.target.value); e.target.value = ""; }
+  else if (e.key === "Backspace" && !e.target.value) { const n = byId(ui.open); if (n && n.tags && n.tags.length) { n.tags.pop(); touch(n); renderTags(n); renderList(); $("tagIn").focus(); } }
+});
+$("tagbar").addEventListener("focusout", e => { if (e.target.id === "tagIn" && e.target.value.trim()) { addTag(e.target.value); } });
+$("setBtn").onclick = () => { document.body.classList.remove("drawer"); openSettings(); };
+$("syncBtn").onclick = () => { if (db.settings.sync.type === "none") { document.body.classList.remove("drawer"); openSettings(); } else syncNow(true); };
+document.addEventListener("keydown", e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "n" && PLATFORM !== "mac") { e.preventDefault(); newNote(); }
+  else if (mod && e.key.toLowerCase() === "f" && PLATFORM !== "mac") { e.preventDefault(); doAction("find"); }
+  else if (e.key === "Escape" && closeDlg()) e.preventDefault();
+});
+
+// ================================================================ Dialoge
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+let dlgClose = null;
+function showDlg(title, html, onClose) {
+  closeDlg();
+  $("dlgHost").innerHTML = `<div class="dlg"><div class="box"><header>${esc(title)}<button class="ib" data-x title="Schließen"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header><section>${html}</section></div></div>`;
+  const d = $("dlgHost").firstChild;
+  d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-x]")) closeDlg(); });
+  dlgClose = onClose || (() => {});
+  return d;
+}
+function closeDlg() {
+  if (!$("dlgHost").firstChild) return false;
+  $("dlgHost").innerHTML = ""; const c = dlgClose; dlgClose = null; if (c) c(); return true;
+}
+function confirmDlg(title, text, okLabel, ok) {
+  const d = showDlg(title, `<p>${esc(text)}</p><div class="btns" style="justify-content:flex-end"><button class="btn light" data-x>Abbrechen</button><button class="btn" id="okB">${esc(okLabel)}</button></div>`);
+  d.querySelector("#okB").onclick = () => { closeDlg(); ok(); };
+}
+
+// ================================================================ Import / Export (Simplenote-kompatibel)
+function fromSimplenoteDate(v) {
+  if (typeof v === "number") return v < 1e11 ? v * 1000 : v;
+  const t = Date.parse(v); return isNaN(t) ? Date.now() : t;
+}
+function importFromFiles(files) {
+  let added = 0, updated = 0, trashed = 0;
+  const upsert = (n) => {
+    const ex = byId(n.id);
+    if (!ex) { db.notes.push(n); added++; if (n.deleted) trashed++; }
+    else if (n.modified > ex.modified) { Object.assign(ex, n); updated++; }
+  };
+  const txts = [];
+  for (const f of files) {
+    const name = (f.name || "").toLowerCase();
+    let j = null;
+    if (name.endsWith(".json") || /^\s*[\[{]/.test(f.text)) { try { j = JSON.parse(f.text); } catch (e) { j = null; } }
+    if (j && (j.activeNotes || j.trashedNotes)) {
+      const conv = (s, del) => ({
+        id: "sn-" + (s.id || uid()), text: String(s.content || ""), tags: (s.tags || []).map(String),
+        pinned: !!(s.pinned || (s.systemTags || []).includes("pinned")),
+        md: !!(s.markdown || (s.systemTags || []).includes("markdown")),
+        deleted: del, created: fromSimplenoteDate(s.creationDate), modified: fromSimplenoteDate(s.lastModified || s.creationDate)
+      });
+      (j.activeNotes || []).forEach(s => upsert(conv(s, false)));
+      (j.trashedNotes || []).forEach(s => upsert(conv(s, true)));
+    } else if (j && j.app === "notizblock" && Array.isArray(j.notes)) {
+      j.notes.forEach(n => { if (n && n.id) upsert(Object.assign({ tags: [], text: "" }, n)); });
+    } else if (j && Array.isArray(j)) {
+      j.forEach(s => s && s.content != null && upsert({ id: "sn-" + (s.id || uid()), text: String(s.content), tags: s.tags || [], pinned: false, md: false, deleted: false, created: fromSimplenoteDate(s.creationDate || Date.now()), modified: fromSimplenoteDate(s.lastModified || Date.now()) }));
+    } else if (!j && /\.(txt|md)$/.test(name)) txts.push(f);
+  }
+  // Einzelne Textdateien nur nehmen, wenn keine notes.json dabei war
+  if (!added && !updated) for (const f of txts) {
+    if (!f.text.trim()) continue;
+    const t = f.mtime || Date.now();
+    db.notes.push({ id: uid(), text: f.text, tags: [], pinned: false, md: false, deleted: false, created: t, modified: t }); added++;
+  }
+  return { added, updated, trashed };
+}
+async function importFiles() {
+  try {
+    const r = await io.pickImport();
+    if (!r || r.cancel || !r.files || !r.files.length) return;
+    const res = importFromFiles(r.files);
+    if (!res.added && !res.updated) { toast("Keine Notizen in der Datei gefunden"); return; }
+    persist(true); renderList(); renderEditor(); syncSoon(1500);
+    closeDlg();
+    showDlg("Import fertig", `<p><b>${res.added}</b> ${res.added === 1 ? "Notiz" : "Notizen"} übernommen${res.trashed ? ` (davon ${res.trashed} im Papierkorb)` : ""}${res.updated ? `, ${res.updated} aktualisiert` : ""}.</p><div class="btns" style="justify-content:flex-end"><button class="btn" data-x>Gut</button></div>`);
+  } catch (e) { toast("Import ging nicht: " + e.message); }
+}
+function exportAll() {
+  const iso = t => new Date(t).toISOString();
+  const conv = n => ({ id: n.id, content: n.text, creationDate: iso(n.created), lastModified: iso(n.modified), tags: n.tags || [], pinned: !!n.pinned, markdown: !!n.md });
+  const ns = live();
+  const out = { activeNotes: ns.filter(n => !n.deleted).map(conv), trashedNotes: ns.filter(n => n.deleted).map(conv) };
+  const d = new Date().toISOString().slice(0, 10);
+  io.saveFile(JSON.stringify(out, null, 2), `Notizblock-Sicherung-${d}.json`);
+}
+
+// ================================================================ Abgleich
+function mergeNotes(local, remote) {
+  const m = new Map();
+  for (const n of local) m.set(n.id, n);
+  let changedLocal = false;
+  for (const r of remote) {
+    if (!r || !r.id) continue;
+    const l = m.get(r.id);
+    if (!l || (r.modified || 0) > (l.modified || 0)) { m.set(r.id, Object.assign({ tags: [], text: "" }, r, { synced: true })); changedLocal = true; }
+  }
+  const merged = [...m.values()].map(n => (n.synced ? n : Object.assign(n, { synced: true })));
+  return { merged, changedLocal };
+}
+const sig = ns => ns.map(n => n.id + ":" + n.modified).sort().join("|");
+
+function formBody(o) { return Object.keys(o).map(k => encodeURIComponent(k) + "=" + encodeURIComponent(o[k])).join("&"); }
+async function jhttp(method, url, headers, body) {
+  const r = await io.http(method, url, headers, body);
+  let j = null; try { j = r.body ? JSON.parse(r.body) : null; } catch (e) {}
+  return { status: r.status, body: r.body, json: j };
+}
+
+const FILE = "notizblock.json";
+const backends = {
+  google: {
+    access: null, exp: 0, fileId: null,
+    cfg() { const g = db.settings.sync.google; return { id: g.clientId || (hasBuiltinGoogle() ? DEFAULT_GOOGLE.id : ""), secret: g.clientId ? g.clientSecret : (hasBuiltinGoogle() ? DEFAULT_GOOGLE.secret : "") }; },
+    ready() { return !!db.settings.sync.google.refresh; },
+    async token() {
+      if (this.access && Date.now() < this.exp - 60000) return this.access;
+      const c = this.cfg();
+      const r = await jhttp("POST", "https://oauth2.googleapis.com/token", { "Content-Type": "application/x-www-form-urlencoded" },
+        formBody({ client_id: c.id, client_secret: c.secret, refresh_token: db.settings.sync.google.refresh, grant_type: "refresh_token" }));
+      if (r.status !== 200 || !r.json || !r.json.access_token) {
+        if (r.json && r.json.error === "invalid_grant") { db.settings.sync.google.refresh = ""; persist(); throw new Error("Google-Anmeldung abgelaufen – bitte in den Einstellungen neu anmelden."); }
+        throw new Error("Google: " + ((r.json && (r.json.error_description || r.json.error)) || "HTTP " + r.status));
+      }
+      this.access = r.json.access_token; this.exp = Date.now() + (r.json.expires_in || 3600) * 1000;
+      return this.access;
+    },
+    async api(method, url, headers, body) {
+      const t = await this.token();
+      const r = await jhttp(method, url, Object.assign({ Authorization: "Bearer " + t }, headers || {}), body);
+      if (r.status === 401) { this.access = null; }
+      return r;
+    },
+    async find() {
+      if (this.fileId) return this.fileId;
+      const q = encodeURIComponent(`name='${FILE}' and trashed=false`);
+      const r = await this.api("GET", `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`);
+      if (r.status !== 200) throw new Error("Google Drive: " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
+      const f = r.json.files || [];
+      this.fileId = f.length ? f[0].id : null;
+      return this.fileId;
+    },
+    async read() {
+      const id = await this.find(); if (!id) return null;
+      const r = await this.api("GET", `https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+      if (r.status === 404) { this.fileId = null; return null; }
+      if (r.status !== 200) throw new Error("Google Drive lesen: HTTP " + r.status);
+      return r.body;
+    },
+    async write(text) {
+      const id = await this.find();
+      let r;
+      if (id) r = await this.api("PATCH", `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { "Content-Type": "application/json; charset=UTF-8" }, text);
+      else {
+        const b = "nb" + uid();
+        const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: FILE, parents: ["appDataFolder"] })}\r\n--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${text}\r\n--${b}--`;
+        r = await this.api("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { "Content-Type": "multipart/related; boundary=" + b }, body);
+        if (r.json && r.json.id) this.fileId = r.json.id;
+      }
+      if (r.status < 200 || r.status >= 300) throw new Error("Google Drive schreiben: " + (r.json && r.json.error && r.json.error.message || "HTTP " + r.status));
+    },
+    reset() { this.access = null; this.exp = 0; this.fileId = null; }
+  },
+  webdav: {
+    ready() { return !!db.settings.sync.webdav.url; },
+    url() { let u = db.settings.sync.webdav.url.trim(); if (!/\.json$/i.test(u)) u = u.replace(/\/?$/, "/") + FILE; return u; },
+    hdr() {
+      const w = db.settings.sync.webdav, h = {};
+      if (w.user) h.Authorization = "Basic " + btoa(unescape(encodeURIComponent(w.user + ":" + w.pass)));
+      return h;
+    },
+    async read() {
+      const r = await io.http("GET", this.url(), Object.assign({ "Cache-Control": "no-cache" }, this.hdr()), null);
+      if (r.status === 404) return null;
+      if (r.status === 401 || r.status === 403) throw new Error("Server: Benutzer oder Passwort stimmt nicht");
+      if (r.status !== 200) throw new Error("Server lesen: HTTP " + r.status);
+      return r.body;
+    },
+    async write(text) {
+      const r = await io.http("PUT", this.url(), Object.assign({ "Content-Type": "application/json; charset=UTF-8" }, this.hdr()), text);
+      if (r.status < 200 || r.status >= 300) throw new Error("Server schreiben: HTTP " + r.status + (r.status === 409 ? " (Ordner gibt es nicht)" : ""));
+    },
+    reset() {}
+  },
+  folder: {
+    ready() { return !!db.settings.sync.folder.path && PLATFORM !== "web"; },
+    async read() { const r = await call("folder.read", { path: db.settings.sync.folder.path, name: FILE }); return r.text == null ? null : r.text; },
+    async write(text) { await call("folder.write", { path: db.settings.sync.folder.path, name: FILE, text }); },
+    reset() {}
+  }
+};
+
+let syncing = false, syncAgain = false, syncTimer = null, lastSyncTry = 0;
+function syncSoon(ms) { clearTimeout(syncTimer); if (db.settings.sync.type !== "none") syncTimer = setTimeout(() => syncNow(false), ms); }
+async function syncNow(manual) {
+  const s = db.settings.sync, be = backends[s.type];
+  if (!be) { if (manual) openSettings(); return; }
+  if (!be.ready()) { if (manual) openSettings(); return; }
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; syncAgain = false; lastSyncTry = Date.now(); renderSyncLine();
+  try {
+    const txt = await be.read();
+    let remote = [];
+    if (txt) {
+      let j; try { j = JSON.parse(txt); } catch (e) { throw new Error("Die Datei am Speicherort ist beschädigt"); }
+      remote = Array.isArray(j.notes) ? j.notes : [];
+    }
+    const { merged, changedLocal } = mergeNotes(db.notes, remote);
+    db.notes = merged;
+    if (changedLocal) { renderList(); const n = byId(ui.open); if (n && document.activeElement !== ed) renderEditor(); else if (n && ed.value !== n.text) { const p = ed.selectionStart; ed.value = n.text; ed.selectionStart = ed.selectionEnd = Math.min(p, n.text.length); } }
+    if (!txt || sig(remote) !== sig(merged)) {
+      const out = merged.map(n => { const c = Object.assign({}, n); delete c.synced; return c; });
+      await be.write(JSON.stringify({ app: "notizblock", v: 1, updated: Date.now(), notes: out }));
+    }
+    s.lastSync = Date.now(); s.lastError = "";
+    if (manual) toast("Abgeglichen");
+  } catch (e) {
+    s.lastError = e.message || String(e);
+    if (manual) toast(s.lastError);
+  } finally {
+    syncing = false; persist(); renderSyncLine(); refreshSettingsStatus();
+    if (syncAgain) syncSoon(1000);
+  }
+}
+const SYNC_NAMES = { none: "Kein Abgleich", google: "Google Drive", webdav: "Eigener Server", folder: "Ordner" };
+function renderSyncLine() {
+  const s = db.settings.sync;
+  let t = SYNC_NAMES[s.type];
+  if (s.type !== "none") {
+    if (syncing) t += " · gleicht ab …";
+    else if (s.lastError) t += " · ⚠ Fehler";
+    else if (s.lastSync) t += " · " + fmtDate(s.lastSync);
+  }
+  $("syncLine").textContent = t;
+  $("syncBtn").querySelector("svg").classList.toggle("spin", syncing);
+}
+
+// ---------------------------------------------------------------- Google-Anmeldung (Code-Verfahren, ganz ohne Weiterleitung)
+let gLogin = null;
+async function googleLogin() {
+  const c = backends.google.cfg();
+  if (!c.id) { toast("Bitte zuerst Client-ID und Client-Secret eintragen"); return; }
+  try {
+    const r = await jhttp("POST", "https://oauth2.googleapis.com/device/code", { "Content-Type": "application/x-www-form-urlencoded" },
+      formBody({ client_id: c.id, scope: "https://www.googleapis.com/auth/drive.appdata" }));
+    if (r.status !== 200 || !r.json || !r.json.user_code) throw new Error((r.json && (r.json.error_description || r.json.error)) || "HTTP " + r.status);
+    const j = r.json, url = j.verification_url || j.verification_uri || "https://www.google.com/device";
+    const run = gLogin = { stop: false };
+    const d = showDlg("Mit Google anmelden", `
+      <p>1. Öffne <b>${esc(url.replace(/^https?:\/\//, ""))}</b> – auf diesem oder einem anderen Gerät.</p>
+      <p>2. Gib diesen Code ein:</p>
+      <div class="code">${esc(j.user_code)}</div>
+      <div class="btns"><button class="btn" id="gOpen">Seite öffnen</button><button class="btn light" id="gCopy">Code kopieren</button></div>
+      <p class="hint" id="gState">Warte auf Bestätigung …</p>`, () => { run.stop = true; openSettings(); });
+    d.querySelector("#gOpen").onclick = () => { io.copy(j.user_code); io.open(url); };
+    d.querySelector("#gCopy").onclick = () => io.copy(j.user_code);
+    let iv = (j.interval || 5) * 1000; const until = Date.now() + (j.expires_in || 1800) * 1000;
+    while (!run.stop && Date.now() < until) {
+      await new Promise(res => setTimeout(res, iv));
+      if (run.stop) return;
+      const t = await jhttp("POST", "https://oauth2.googleapis.com/token", { "Content-Type": "application/x-www-form-urlencoded" },
+        formBody({ client_id: c.id, client_secret: c.secret, device_code: j.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }));
+      const e = t.json && t.json.error;
+      if (t.status === 200 && t.json.refresh_token) {
+        db.settings.sync.google.refresh = t.json.refresh_token;
+        backends.google.reset(); backends.google.access = t.json.access_token; backends.google.exp = Date.now() + (t.json.expires_in || 3600) * 1000;
+        db.settings.sync.type = "google"; db.settings.sync.lastError = ""; persist(true);
+        run.stop = true; closeDlg(); toast("Mit Google verbunden"); syncNow(true); return;
+      }
+      if (e === "authorization_pending") continue;
+      if (e === "slow_down") { iv += 5000; continue; }
+      const st = d.querySelector("#gState");
+      if (st) { st.textContent = e === "access_denied" ? "Abgelehnt. Schließe das Fenster und versuche es nochmal." : "Fehler: " + ((t.json && (t.json.error_description || e)) || "HTTP " + t.status); st.style.color = "#b3261e"; }
+      return;
+    }
+  } catch (e) { toast("Google-Anmeldung ging nicht: " + e.message); }
+}
+
+// ---------------------------------------------------------------- Einstellungen
+let setDlg = null;
+function refreshSettingsStatus() {
+  if (!setDlg || !document.body.contains(setDlg)) return;
+  const el = setDlg.querySelector("#sStatus"); if (!el) return;
+  const s = db.settings.sync;
+  el.className = "status" + (s.lastError ? " err" : "");
+  el.textContent = syncing ? "Gleicht gerade ab …" : s.lastError ? "⚠ " + s.lastError : s.lastSync ? "Zuletzt abgeglichen: " + new Date(s.lastSync).toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" }) : "Noch nicht abgeglichen";
+}
+function openSettings(pickType) {
+  const S = db.settings, s = S.sync;
+  const type = pickType || s.type;
+  const g = s.google, w = s.webdav, f = s.folder;
+  const seg = ["none", "google", "webdav", "folder"].filter(t => t !== "folder" || PLATFORM !== "web")
+    .map(t => `<button data-t="${t}" class="${t === type ? "on" : ""}">${{ none: "Aus", google: "Google Drive", webdav: "Server", folder: "Ordner" }[t]}</button>`).join("");
+  let body = "";
+  if (type === "none") body = `<p class="hint">Die Notizen bleiben nur auf diesem Gerät. Wähle oben einen Speicherort, um Handy, Tablet und Mac abzugleichen.</p>`;
+  if (type === "google") {
+    const showKeys = !hasBuiltinGoogle() || g.clientId;
+    body = `<p class="hint">Die Notizen liegen in einem versteckten App-Bereich deines Google Drive. Die App sieht nur ihre eigene Datei, sonst nichts.</p>
+      ${g.refresh ? `<div class="row"><label>✓ Angemeldet</label><button class="btn danger" id="gOut">Abmelden</button></div>`
+        : `<div class="btns"><button class="btn" id="gIn">Mit Google anmelden</button></div>`}
+      <details ${showKeys && !g.refresh ? "open" : ""}><summary class="hint" style="cursor:pointer">Eigener Google-Zugangsschlüssel${hasBuiltinGoogle() ? " (optional)" : ""}</summary>
+      <label class="fld"><span>Client-ID</span><input id="gId" value="${esc(g.clientId)}" placeholder="…apps.googleusercontent.com" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label class="fld"><span>Client-Secret</span><input id="gSec" value="${esc(g.clientSecret)}" placeholder="GOCSPX-…" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <p class="hint">Typ „Fernseher und Geräte mit begrenzter Eingabe“ in der Google Cloud Console – Anleitung steht im GitHub-Repo.</p></details>`;
+  }
+  if (type === "webdav") body = `<p class="hint">Jeder Server mit WebDAV (z. B. Raspberry Pi, NAS). Die Notizen landen als <code>${FILE}</code> im angegebenen Ordner.</p>
+      <label class="fld"><span>Ordner-Adresse</span><input id="wUrl" value="${esc(w.url)}" placeholder="https://server/webdav/notizen/" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></label>
+      <label class="fld"><span>Benutzer</span><input id="wUser" value="${esc(w.user)}" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label class="fld"><span>Passwort</span><input id="wPass" type="password" value="${esc(w.pass)}"></label>
+      <div class="btns"><button class="btn" id="wSave">Speichern &amp; abgleichen</button></div>`;
+  if (type === "folder") body = `<p class="hint">Ein beliebiger Ordner – auch ein eingebundenes Server-Laufwerk. Die Notizen landen dort als <code>${FILE}</code>. Wähle auf allen Geräten denselben Ort.</p>
+      <div class="row"><label>${f.path ? "📁 " + esc(f.label || f.path) : "Noch kein Ordner gewählt"}</label><button class="btn light" id="fPick">${f.path ? "Ändern" : "Ordner wählen"}</button></div>`;
+  const d = setDlg = showDlg("Einstellungen", `
+    <h3>Abgleich zwischen Geräten</h3>
+    <div class="seg" id="sSeg">${seg}</div>
+    ${body}
+    ${type !== "none" && type === s.type ? `<div id="sStatus" class="status"></div><div class="btns"><button class="btn light" id="sNow">Jetzt abgleichen</button></div>` : ""}
+    <h3>Notizen</h3>
+    <div class="row"><label>Sortieren nach</label><select id="sSort">
+      <option value="modified">zuletzt geändert</option><option value="created">erstellt</option><option value="alpha">Titel A–Z</option></select></div>
+    <div class="row"><label>Neue Notizen mit Markdown-Vorschau öffnen</label><input type="checkbox" class="sw" id="sMd" ${S.mdDefault ? "checked" : ""}></div>
+    <h3>Simplenote &amp; Sicherung</h3>
+    <p class="hint">Simplenote-Export einlesen: die ZIP-Datei oder die <code>notes.json</code> darin. Doppelte Notizen werden erkannt.</p>
+    <div class="btns"><button class="btn" id="sImp">Importieren …</button><button class="btn light" id="sExp">Sicherung speichern …</button></div>
+    <p class="hint" style="margin-top:16px">Notizblock · ${live().filter(n => !n.deleted).length} Notizen · kostenlos, ohne Werbung</p>
+  `);
+  d.querySelector("#sSort").value = S.sort;
+  d.querySelector("#sSort").onchange = e => { S.sort = e.target.value; persist(); renderList(); };
+  d.querySelector("#sMd").onchange = e => { S.mdDefault = e.target.checked; persist(); };
+  d.querySelector("#sImp").onclick = importFiles;
+  d.querySelector("#sExp").onclick = exportAll;
+  d.querySelector("#sSeg").onclick = e => {
+    const b = e.target.closest("button[data-t]"); if (!b) return;
+    const t = b.dataset.t;
+    if (t === "none" || (t === "google" && g.refresh) || (t === "webdav" && w.url) || (t === "folder" && f.path)) {
+      if (s.type !== t) { s.type = t; s.lastError = ""; s.lastSync = 0; Object.values(backends).forEach(x => x.reset()); persist(true); renderSyncLine(); if (t !== "none") syncNow(false); }
+    }
+    openSettings(t);
+  };
+  const saveGKeys = () => {
+    const i = d.querySelector("#gId"); if (!i) return;
+    const id = i.value.trim(), sec = d.querySelector("#gSec").value.trim();
+    if (id !== g.clientId || sec !== g.clientSecret) { g.clientId = id; g.clientSecret = sec; persist(); }
+  };
+  const q = sel => d.querySelector(sel);
+  if (q("#gIn")) q("#gIn").onclick = () => { saveGKeys(); googleLogin(); };
+  if (q("#gId")) { q("#gId").onchange = saveGKeys; q("#gSec").onchange = saveGKeys; }
+  if (q("#gOut")) q("#gOut").onclick = () => {
+    g.refresh = ""; backends.google.reset(); if (s.type === "google") s.type = "none"; persist(true); renderSyncLine(); openSettings("google");
+  };
+  if (q("#wSave")) q("#wSave").onclick = () => {
+    w.url = q("#wUrl").value.trim(); w.user = q("#wUser").value.trim(); w.pass = q("#wPass").value;
+    if (!w.url) { toast("Bitte eine Adresse eintragen"); return; }
+    s.type = "webdav"; s.lastError = ""; s.lastSync = 0; persist(true); renderSyncLine(); openSettings("webdav"); syncNow(true);
+  };
+  if (q("#fPick")) q("#fPick").onclick = async () => {
+    try {
+      const r = await call("folder.pick"); if (!r || r.cancel) return;
+      f.path = r.path; f.label = r.label || r.path; s.type = "folder"; s.lastError = ""; s.lastSync = 0;
+      persist(true); renderSyncLine(); openSettings("folder"); syncNow(true);
+    } catch (e) { toast(e.message); }
+  };
+  if (q("#sNow")) q("#sNow").onclick = () => syncNow(true);
+  refreshSettingsStatus();
+}
+
+// ================================================================ Start
+async function start() {
+  try {
+    const raw = await io.load();
+    if (raw) { const j = JSON.parse(raw); if (j && Array.isArray(j.notes)) { db.notes = j.notes; if (j.settings) deepMerge(db.settings, j.settings); } }
+  } catch (e) { toast("Notizen konnten nicht geladen werden: " + e.message); }
+  cleanupEmpty(null);
+  renderList(); renderEditor(); renderSyncLine();
+  if (window.innerWidth > 680) { const f = visibleNotes()[0]; if (f) openNote(f.id, false); }
+  if (!db.notes.length) {
+    const t = Date.now();
+    db.notes.push({ id: uid(), text: "Willkommen im Notizblock\n\nTippe einfach los – alles wird sofort gespeichert.\n\n- [x] Notiz anlegen\n- [ ] Alte Simplenote-Notizen importieren (Einstellungen)\n- [ ] Abgleich mit Google Drive einrichten\n\n**Tipp:** Mit dem Auge oben schaltest du die Markdown-Vorschau ein.",
+      tags: ["willkommen"], pinned: false, md: true, deleted: false, created: t, modified: t });
+    persist(true); renderList();
+    if (window.innerWidth > 680) openNote(db.notes[0].id, false);
+  }
+  syncSoon(800);
+  setInterval(() => { if (!document.hidden) syncNow(false); }, 180000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastSyncTry > 20000) syncSoon(300); });
+  window.addEventListener("focus", () => { if (Date.now() - lastSyncTry > 20000) syncSoon(300); });
+  post({ cmd: "ready" });
+}
+start();
+</script>
+</body>
+</html>

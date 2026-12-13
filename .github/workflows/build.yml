@@ -1,0 +1,114 @@
+name: Bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    name: Mac-App + DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Google-Schlüssel einsetzen (falls hinterlegt)
+        env:
+          GID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GSEC: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GID" ]; then
+            python3 -c "import os,sys;p='web/index.html';s=open(p,encoding='utf-8').read();s=s.replace('__GOOGLE_CLIENT_ID__',os.environ['GID']).replace('__GOOGLE_CLIENT_SECRET__',os.environ['GSEC']);open(p,'w',encoding='utf-8').write(s)"
+            echo "Google-Schlüssel eingesetzt"
+          fi
+      - name: Kompilieren (Apple-Chip + Intel)
+        run: |
+          mkdir -p build
+          swiftc -O -target arm64-apple-macos12  -o build/nb-arm64 mac/Sources/*.swift
+          swiftc -O -target x86_64-apple-macos12 -o build/nb-x86   mac/Sources/*.swift
+      - name: App-Paket zusammenbauen
+        run: |
+          APP="build/Notizblock.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          lipo -create -output "$APP/Contents/MacOS/Notizblock" build/nb-arm64 build/nb-x86
+          cp web/index.html "$APP/Contents/Resources/"
+          cp mac/AppIcon.icns "$APP/Contents/Resources/"
+          cp mac/Info.plist "$APP/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "1.0.${GITHUB_RUN_NUMBER}" "$APP/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "${GITHUB_RUN_NUMBER}" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+      - name: DMG und ZIP erstellen
+        run: |
+          mkdir -p dmgroot
+          cp -R "build/Notizblock.app" dmgroot/
+          ln -s /Applications dmgroot/Programme
+          hdiutil create -volname "Notizblock" -srcfolder dmgroot -ov -format UDZO Notizblock.dmg
+          ditto -c -k --keepParent "build/Notizblock.app" Notizblock-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            Notizblock.dmg
+            Notizblock-Mac.zip
+
+  android:
+    name: Android-APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Google-Schlüssel einsetzen (falls hinterlegt)
+        env:
+          GID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GSEC: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GID" ]; then
+            python3 -c "import os,sys;p='web/index.html';s=open(p,encoding='utf-8').read();s=s.replace('__GOOGLE_CLIENT_ID__',os.environ['GID']).replace('__GOOGLE_CLIENT_SECRET__',os.environ['GSEC']);open(p,'w',encoding='utf-8').write(s)"
+            echo "Google-Schlüssel eingesetzt"
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: APK bauen
+        run: |
+          set -e
+          SDK="$ANDROID_HOME"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          BT="$SDK/build-tools/34.0.0"
+          JAR="$SDK/platforms/android-34/android.jar"
+          sed -i "s/android:versionCode=\"1\"/android:versionCode=\"${GITHUB_RUN_NUMBER}\"/; s/android:versionName=\"1.0\"/android:versionName=\"1.0.${GITHUB_RUN_NUMBER}\"/" android/AndroidManifest.xml
+          mkdir -p android/assets build/classes build/gen build/dex
+          cp web/index.html android/assets/
+          "$BT/aapt" package -f -m -J build/gen -M android/AndroidManifest.xml -S android/res -I "$JAR"
+          javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d build/classes build/gen/de/notizblock/app/R.java android/src/de/notizblock/app/*.java
+          "$BT/d8" --release --min-api 23 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
+          "$BT/aapt" package -f -M android/AndroidManifest.xml -S android/res -A android/assets -I "$JAR" -F build/unsigned.apk
+          (cd build/dex && "$BT/aapt" add ../unsigned.apk classes.dex)
+          "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
+          "$BT/apksigner" sign --ks android/notizblock.jks --ks-pass pass:notizblock --key-pass pass:notizblock --out Notizblock.apk build/aligned.apk
+          "$BT/apksigner" verify Notizblock.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Notizblock.apk
+
+  release:
+    name: Veröffentlichen
+    needs: [mac, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v1.0.${GITHUB_RUN_NUMBER}" \
+            --title "Notizblock 1.0.${GITHUB_RUN_NUMBER}" \
+            --notes "Mac: Notizblock.dmg (oder Notizblock-Mac.zip) · Android: Notizblock.apk" \
+            dist/mac/Notizblock.dmg dist/mac/Notizblock-Mac.zip dist/android/Notizblock.apk
