@@ -34,7 +34,9 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .side-foot{padding:10px 8px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12)}
 .side-foot .nav-btn{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;color:#f6e7ea}
 .side-foot .nav-btn:hover{background:rgba(255,255,255,.08)}
-#syncLine{font-size:12px;opacity:.7;padding:2px 10px 6px}
+#syncLine{font-size:12px;opacity:.7;padding:2px 10px 2px}
+#lastEdit{font-size:12px;opacity:.7;padding:0 10px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lastEdit:hover{opacity:1}
 
 /* Liste */
 #listPane{width:330px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--card)}
@@ -163,7 +165,7 @@ select{width:auto}
     <div class="brand"><i>✎</i>Notizblock</div>
     <div class="nav" id="nav"></div>
     <div class="side-foot">
-      <div id="syncLine"></div>
+      <div id="syncLine"></div><div id="lastEdit"></div>
       <button class="nav-btn" id="syncBtn"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>Jetzt abgleichen</button>
       <button class="nav-btn" id="setBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
     </div>
@@ -301,7 +303,7 @@ const hasBuiltinGoogle = () => DEFAULT_GOOGLE.id.indexOf("__") !== 0;
 
 let db = {
   v: 1, notes: [],
-  settings: { sort: "modified", mdDefault: false,
+  settings: { sort: "modified", mdDefault: false, pinTop: true,
     sync: { type: "none", extra: "none", lastSync: 0, lastError: "",
       google: { clientId: "", clientSecret: "", refresh: "" },
       webdav: { url: "", user: "", pass: "" },
@@ -368,7 +370,7 @@ function visibleNotes() {
   }
   const s = db.settings.sort;
   ns.sort((a, b) => {
-    if (ui.view !== "trash" && !!b.pinned - !!a.pinned) return !!b.pinned - !!a.pinned;
+    if (ui.view !== "trash" && db.settings.pinTop !== false && !!b.pinned - !!a.pinned) return !!b.pinned - !!a.pinned;
     if (s === "alpha") return titleOf(a).localeCompare(titleOf(b), "de");
     if (s === "created") return b.created - a.created;
     return b.modified - a.modified;
@@ -413,7 +415,19 @@ function renderList() {
   renderNav();
 }
 
+function lastEdited() {
+  let best = null;
+  for (const n of db.notes) if (!n.purged && !n.deleted && (!best || n.modified > best.modified)) best = n;
+  return best;
+}
+function renderLastEdit() {
+  const n = lastEdited(), el = $("lastEdit"); if (!el) return;
+  el.textContent = n ? "Zuletzt bearbeitet: „" + (titleOf(n).length > 18 ? titleOf(n).slice(0, 17) + "…" : titleOf(n)) + "“ · " + fmtDate(n.modified) : "";
+  el.title = n ? titleOf(n) : "";
+  el.dataset.id = n ? n.id : "";
+}
 function renderNav() {
+  renderLastEdit();
   const ns = live();
   const cAll = ns.filter(n => !n.deleted).length, cTrash = ns.filter(n => n.deleted).length;
   const tags = allTags();
@@ -676,6 +690,11 @@ function openSyncSetup() {
   d.querySelector("#suG").onclick = () => { closeDlg(); googleLogin(); };
   d.querySelector("#suMore").onclick = e => { e.preventDefault(); openSettings("webdav"); };
 }
+$("lastEdit").onclick = () => {
+  const id = $("lastEdit").dataset.id; if (!id) return;
+  ui.view = "all"; ui.q = ""; $("q").value = ""; document.body.classList.remove("drawer");
+  openNote(id, false);
+};
 $("setBtn").onclick = () => { document.body.classList.remove("drawer"); openSettings(); };
 $("syncBtn").onclick = () => { document.body.classList.remove("drawer"); $("cloudBtn").click(); };
 document.addEventListener("keydown", e => {
@@ -1186,6 +1205,7 @@ function openSettings(pickType) {
     <h3>Notizen</h3>
     <div class="row"><label>Sortieren nach</label><select id="sSort">
       <option value="modified">zuletzt geändert</option><option value="created">erstellt</option><option value="alpha">Titel A–Z</option></select></div>
+    <div class="row"><label>Angeheftete Notizen immer oben</label><input type="checkbox" class="sw" id="sPin" ${S.pinTop !== false ? "checked" : ""}></div>
     <div class="row"><label>Neue Notizen mit Markdown-Vorschau öffnen</label><input type="checkbox" class="sw" id="sMd" ${S.mdDefault ? "checked" : ""}></div>
     <h3>Import &amp; Export</h3>
     <p class="hint">Simplenote-Export einlesen: die ZIP-Datei oder die <code>notes.json</code> darin – mit allen Notizen, Tags, angehefteten Notizen, Papierkorb und Datum. Doppelte Notizen werden erkannt.</p>
@@ -1194,6 +1214,7 @@ function openSettings(pickType) {
   `);
   d.querySelector("#sSort").value = S.sort;
   d.querySelector("#sSort").onchange = e => { S.sort = e.target.value; persist(); renderList(); };
+  d.querySelector("#sPin").onchange = e => { S.pinTop = e.target.checked; persist(); renderList(); };
   d.querySelector("#sMd").onchange = e => { S.mdDefault = e.target.checked; persist(); };
   d.querySelector("#sImp").onclick = importFiles;
   d.querySelector("#sExp").onclick = exportAll;
