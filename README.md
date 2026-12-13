@@ -19,8 +19,12 @@ Unter **Releases** liegen immer die neuesten Dateien:
 - **Markdown-Vorschau** (Überschriften, fett, Links, Listen …)
 - **Checklisten** zum Abhaken (`- [ ]`), Listen laufen beim Zeilenumbruch automatisch weiter
 - **Teilen**, **Kopieren**; auf Android: Text aus anderen Apps über *Teilen → Notizblock* als Notiz speichern
-- **Simplenote-Import**: die Export-ZIP von Simplenote oder die `notes.json` darin (Tags, angeheftete Notizen und Papierkorb werden übernommen)
-- **Sicherung** als JSON im Simplenote-Format
+- **Simplenote-Import**: die Export-ZIP oder die `notes.json` darin – alle Notizen mit Tags, angehefteten Notizen, Papierkorb, Markdown-Einstellung und Datum; alle übrigen Felder bleiben erhalten und kommen beim Export wieder mit
+- **Export** (alle, ohne Papierkorb oder nur ein Tag):
+  - Simplenote-Sicherung (.json) – wieder einlesbar, auch in Simplenote
+  - ZIP mit einer .txt pro Notiz (wie der Simplenote-Export) oder einer .md pro Notiz mit Titel/Datum/Tags (z. B. für Obsidian)
+  - alles in einer Textdatei, oder als Webseite zum Drucken/PDF
+  - einzelne Notiz als .txt, .md oder .html
 - **Abgleich zwischen Geräten** – wählbar in den Einstellungen:
   - **Google Drive** (versteckter App-Bereich, die App sieht nur ihre eigene Datei)
   - **Eigener Server** per WebDAV (Raspberry Pi, NAS …)

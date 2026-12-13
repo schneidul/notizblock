@@ -184,6 +184,7 @@ select{width:auto}
       <button class="ib" id="pvBtn" title="Vorschau (Markdown)"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button class="ib" id="pinBtn" title="Anheften"><svg viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg></button>
       <button class="ib" id="shareBtn" title="Teilen"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+      <button class="ib" id="expBtn" title="Notiz exportieren"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></button>
       <button class="ib" id="copyBtn" title="Text kopieren"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>
       <button class="ib" id="delBtn" title="In den Papierkorb"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
     </div>
@@ -262,13 +263,21 @@ const io = {
     }
     return call("import");
   },
-  saveFile(text, name) {
+  saveFile(text, name, mime) {
     if (PLATFORM === "web") {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      a.href = URL.createObjectURL(new Blob([text], { type: mime || "application/json" }));
       a.download = name; a.click(); return;
     }
-    post({ cmd: "export", text, name });
+    post({ cmd: "export", text, name, mime: mime || "application/json" });
+  },
+  saveBytes(u8, name, mime) {
+    if (PLATFORM === "web") {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([u8], { type: mime }));
+      a.download = name; a.click(); return;
+    }
+    post({ cmd: "export", b64: b64(u8), name, mime });
   },
   share(text) {
     if (PLATFORM === "web") { if (navigator.share) navigator.share({ text }); else this.copy(text); return; }
@@ -632,6 +641,7 @@ $("pvBtn").onclick = () => {
 };
 $("chkBtn").onclick = toggleChecklist;
 $("shareBtn").onclick = () => { const n = byId(ui.open); if (n) io.share(n.text); };
+$("expBtn").onclick = exportOne;
 $("copyBtn").onclick = () => { const n = byId(ui.open); if (n) io.copy(n.text); };
 $("delBtn").onclick = trashNote;
 $("restoreBtn").onclick = restoreNote;
@@ -697,12 +707,20 @@ function importFromFiles(files) {
     let j = null;
     if (name.endsWith(".json") || /^\s*[\[{]/.test(f.text)) { try { j = JSON.parse(f.text); } catch (e) { j = null; } }
     if (j && (j.activeNotes || j.trashedNotes)) {
-      const conv = (s, del) => ({
-        id: "sn-" + (s.id || uid()), text: String(s.content || ""), tags: (s.tags || []).map(String),
-        pinned: !!(s.pinned || (s.systemTags || []).includes("pinned")),
-        md: !!(s.markdown || (s.systemTags || []).includes("markdown")),
-        deleted: del, created: fromSimplenoteDate(s.creationDate), modified: fromSimplenoteDate(s.lastModified || s.creationDate)
-      });
+      const KNOWN = ["id", "content", "creationDate", "lastModified", "tags", "pinned", "markdown", "deleted"];
+      const conv = (s, del) => {
+        const sys = (s.systemTags || []).map(String);
+        const extra = {};   // alle übrigen Simplenote-Felder unverändert aufheben (z. B. publishURL, collaboratorEmails, systemTags)
+        for (const k in s) if (!KNOWN.includes(k)) extra[k] = s[k];
+        const n = {
+          id: "sn-" + (s.id || uid()), text: String(s.content == null ? "" : s.content), tags: (s.tags || []).map(String),
+          pinned: !!(s.pinned || sys.includes("pinned")),
+          md: !!(s.markdown || sys.includes("markdown")),
+          deleted: del, created: fromSimplenoteDate(s.creationDate || s.lastModified), modified: fromSimplenoteDate(s.lastModified || s.creationDate)
+        };
+        if (Object.keys(extra).length) n.sn = extra;
+        return n;
+      };
       (j.activeNotes || []).forEach(s => upsert(conv(s, false)));
       (j.trashedNotes || []).forEach(s => upsert(conv(s, true)));
     } else if (j && j.app === "notizblock" && Array.isArray(j.notes)) {
@@ -730,13 +748,144 @@ async function importFiles() {
     showDlg("Import fertig", `<p><b>${res.added}</b> ${res.added === 1 ? "Notiz" : "Notizen"} übernommen${res.trashed ? ` (davon ${res.trashed} im Papierkorb)` : ""}${res.updated ? `, ${res.updated} aktualisiert` : ""}.</p><div class="btns" style="justify-content:flex-end"><button class="btn" data-x>Gut</button></div>`);
   } catch (e) { toast("Import ging nicht: " + e.message); }
 }
+// ---------------------------------------------------------------- Export
+function crc32(u8) {
+  let t = crc32.t;
+  if (!t) { t = crc32.t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } }
+  let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+// ZIP ohne Komprimierung – öffnet jedes System
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+    const d = new Date(f.date || Date.now());
+    const dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF;
+    const dd = (((Math.max(d.getFullYear(), 1980) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    const crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const csize = central.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  const all = [...parts, ...central, new Uint8Array(e.buffer)];
+  const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0;
+  for (const a of all) { out.set(a, p); p += a.length; }
+  return out;
+}
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function safeName(t) { return (t || "Notiz").replace(/[\/\\:*?"<>|#&'`$%{}\[\]~^]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "Notiz"; }
+function uniqueNames(ns, ext) {
+  const used = new Map();
+  return ns.map(n => {
+    let b = safeName(titleOf(n)), k = b.toLowerCase(), i = used.get(k) || 0;
+    used.set(k, i + 1);
+    return (i ? `${b} (${i + 1})` : b) + ext;
+  });
+}
+const iso = t => new Date(t).toISOString();
+const today = () => new Date().toISOString().slice(0, 10);
+function toSimplenote(n) {
+  const o = Object.assign({}, n.sn || {});
+  o.id = n.id.indexOf("sn-") === 0 ? n.id.slice(3) : n.id;
+  o.content = n.text; o.creationDate = iso(n.created); o.lastModified = iso(n.modified); o.tags = n.tags || [];
+  if (n.pinned) o.pinned = true; else delete o.pinned;
+  if (n.md) o.markdown = true; else delete o.markdown;
+  return o;
+}
+function simplenoteJson(ns) {
+  return JSON.stringify({ activeNotes: ns.filter(n => !n.deleted).map(toSimplenote), trashedNotes: ns.filter(n => n.deleted).map(toSimplenote) }, null, 2);
+}
+function withFrontMatter(n) {
+  const fm = ["---", `title: "${titleOf(n).replace(/"/g, '\\"')}"`, `created: ${iso(n.created)}`, `modified: ${iso(n.modified)}`];
+  if ((n.tags || []).length) fm.push("tags: [" + n.tags.map(t => JSON.stringify(t)).join(", ") + "]");
+  if (n.pinned) fm.push("pinned: true");
+  fm.push("---", "");
+  return fm.join("\n") + n.text;
+}
+function noteHtml(ns, title) {
+  const body = ns.map(n => `<article><div class="meta">${esc(new Date(n.modified).toLocaleString("de-AT", { dateStyle: "long", timeStyle: "short" }))}${(n.tags || []).length ? " · " + n.tags.map(t => "#" + esc(t)).join(" ") : ""}${n.pinned ? " · 📌" : ""}</div>${n.md ? mdRender(n.text) : "<p>" + esc(n.text).replace(/\n/g, "<br>") + "</p>"}</article>`).join("\n");
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{font:16px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#2a1a1e}
+h1.top{color:#5E1A2B}article{border-top:2px solid #5E1A2B;padding:14px 0 26px}article:first-of-type{border-top:0}.meta{font-size:12px;color:#8a7378}
+a{color:#8E2A3F}code{background:#f6efec;padding:1px 4px;border-radius:4px}pre{background:#f6efec;padding:10px;border-radius:6px;overflow:auto}
+li.task{list-style:none;margin-left:-1.3em}li.done{color:#8a7378;text-decoration:line-through}blockquote{border-left:3px solid #C9566E;margin:0;padding-left:12px;color:#8a7378}
+@media print{article{break-inside:avoid-page}}</style></head><body>${ns.length > 1 ? `<h1 class="top">${esc(title)}</h1>` : ""}${body}</body></html>`;
+}
+
+const EXPORTS = {
+  simplenote: { label: "Simplenote-Sicherung (.json)", hint: "Alles mit Tags, Angeheftet, Papierkorb und Datum – lässt sich hier und in Simplenote wieder einlesen." },
+  zipTxt: { label: "Textdateien als ZIP (.txt)", hint: "Eine Textdatei pro Notiz, mit Original-Datum, plus notes.json – wie der Simplenote-Export." },
+  zipMd: { label: "Markdown-Dateien als ZIP (.md)", hint: "Eine .md-Datei pro Notiz mit Titel, Datum und Tags oben (z. B. für Obsidian)." },
+  oneTxt: { label: "Alles in einer Textdatei (.txt)", hint: "Alle Notizen hintereinander, getrennt durch Linien." },
+  html: { label: "Webseite zum Lesen/Drucken (.html)", hint: "Schön formatiert, im Browser öffnen und als PDF drucken." }
+};
+function buildExport(kind, ns, label) {
+  const base = "Notizblock-" + (label ? safeName(label) + "-" : "") + today();
+  if (kind === "simplenote") return { text: simplenoteJson(ns), name: base + ".json", mime: "application/json" };
+  if (kind === "oneTxt") return { text: ns.map(n => n.text + "\n\n— " + new Date(n.modified).toLocaleString("de-AT") + ((n.tags || []).length ? " · " + n.tags.map(t => "#" + t).join(" ") : "")).join("\n\n" + "─".repeat(40) + "\n\n"), name: base + ".txt", mime: "text/plain" };
+  if (kind === "html") return { text: noteHtml(ns, label || "Notizblock"), name: base + ".html", mime: "text/html" };
+  const md = kind === "zipMd", act = ns.filter(n => !n.deleted), tr = ns.filter(n => n.deleted);
+  const files = [];
+  const add = (list, dir) => uniqueNames(list, md ? ".md" : ".txt").forEach((nm, i) => files.push({ name: dir + nm, data: md ? withFrontMatter(list[i]) : list[i].text, date: list[i].modified }));
+  add(act, ""); add(tr, "Papierkorb/");
+  files.push({ name: "source/notes.json", data: simplenoteJson(ns), date: Date.now() });
+  return { bytes: makeZip(files), name: base + ".zip", mime: "application/zip" };
+}
+function doExport(kind, ns, label) {
+  if (!ns.length) { toast("Keine Notizen zum Exportieren"); return; }
+  const r = buildExport(kind, ns, label);
+  if (r.bytes) io.saveBytes(r.bytes, r.name, r.mime); else io.saveFile(r.text, r.name, r.mime);
+}
 function exportAll() {
-  const iso = t => new Date(t).toISOString();
-  const conv = n => ({ id: n.id, content: n.text, creationDate: iso(n.created), lastModified: iso(n.modified), tags: n.tags || [], pinned: !!n.pinned, markdown: !!n.md });
-  const ns = live();
-  const out = { activeNotes: ns.filter(n => !n.deleted).map(conv), trashedNotes: ns.filter(n => n.deleted).map(conv) };
-  const d = new Date().toISOString().slice(0, 10);
-  io.saveFile(JSON.stringify(out, null, 2), `Notizblock-Sicherung-${d}.json`);
+  const notes = live();
+  const viewNotes = ui.view === "all" ? null : visibleNotes();
+  const vlabel = ui.view === "trash" ? "Papierkorb" : ui.view.startsWith("tag:") ? ui.view.slice(4) : "";
+  const opts = Object.keys(EXPORTS).map(k => `<label class="row" style="align-items:flex-start;cursor:pointer"><input type="radio" name="ek" value="${k}" ${k === "simplenote" ? "checked" : ""} style="margin-top:4px;accent-color:var(--bd)"><span style="flex:1"><b>${EXPORTS[k].label}</b><br><span class="hint">${EXPORTS[k].hint}</span></span></label>`).join("");
+  const d = showDlg("Exportieren", `
+    <h3>Welche Notizen?</h3>
+    <div class="seg" id="eWhich"><button data-w="all" class="on">Alle (${notes.length})</button>
+      <button data-w="active">Ohne Papierkorb (${notes.filter(n => !n.deleted).length})</button>
+      ${viewNotes ? `<button data-w="view">${esc(vlabel === "Papierkorb" ? "Papierkorb" : "#" + vlabel)} (${viewNotes.length})</button>` : ""}</div>
+    <h3>Format</h3>${opts}
+    <div class="btns" style="justify-content:flex-end"><button class="btn light" data-x>Abbrechen</button><button class="btn" id="eGo">Exportieren</button></div>`);
+  let which = "all";
+  d.querySelector("#eWhich").onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; which = b.dataset.w; d.querySelectorAll("#eWhich button").forEach(x => x.classList.toggle("on", x === b)); };
+  d.querySelector("#eGo").onclick = () => {
+    const kind = d.querySelector("input[name=ek]:checked").value;
+    const ns = which === "all" ? notes : which === "active" ? notes.filter(n => !n.deleted) : viewNotes;
+    closeDlg(); doExport(kind, ns, which === "view" ? vlabel : "");
+  };
+}
+function exportOne() {
+  const n = byId(ui.open); if (!n) return;
+  const d = showDlg("Notiz exportieren", `<p class="hint">„${esc(titleOf(n))}“</p>
+    <div class="btns" style="flex-direction:column;align-items:stretch">
+      <button class="btn light" data-k="txt">Als Textdatei (.txt)</button>
+      <button class="btn light" data-k="md">Als Markdown (.md)</button>
+      <button class="btn light" data-k="html">Als Webseite zum Drucken / PDF (.html)</button>
+      <button class="btn light" data-k="share">Teilen …</button></div>`);
+  d.querySelector(".btns").onclick = e => {
+    const k = e.target.dataset.k; if (!k) return; closeDlg();
+    const nm = safeName(titleOf(n));
+    if (k === "txt") io.saveFile(n.text, nm + ".txt", "text/plain");
+    else if (k === "md") io.saveFile(withFrontMatter(n), nm + ".md", "text/markdown");
+    else if (k === "html") io.saveFile(noteHtml([n], titleOf(n)), nm + ".html", "text/html");
+    else io.share(n.text);
+  };
 }
 
 // ================================================================ Abgleich
@@ -973,9 +1122,9 @@ function openSettings(pickType) {
     <div class="row"><label>Sortieren nach</label><select id="sSort">
       <option value="modified">zuletzt geändert</option><option value="created">erstellt</option><option value="alpha">Titel A–Z</option></select></div>
     <div class="row"><label>Neue Notizen mit Markdown-Vorschau öffnen</label><input type="checkbox" class="sw" id="sMd" ${S.mdDefault ? "checked" : ""}></div>
-    <h3>Simplenote &amp; Sicherung</h3>
-    <p class="hint">Simplenote-Export einlesen: die ZIP-Datei oder die <code>notes.json</code> darin. Doppelte Notizen werden erkannt.</p>
-    <div class="btns"><button class="btn" id="sImp">Importieren …</button><button class="btn light" id="sExp">Sicherung speichern …</button></div>
+    <h3>Import &amp; Export</h3>
+    <p class="hint">Simplenote-Export einlesen: die ZIP-Datei oder die <code>notes.json</code> darin – mit allen Notizen, Tags, angehefteten Notizen, Papierkorb und Datum. Doppelte Notizen werden erkannt.</p>
+    <div class="btns"><button class="btn" id="sImp">Importieren …</button><button class="btn light" id="sExp">Exportieren …</button></div>
     <p class="hint" style="margin-top:16px">Notizblock · ${live().filter(n => !n.deleted).length} Notizen · kostenlos, ohne Werbung</p>
   `);
   d.querySelector("#sSort").value = S.sort;

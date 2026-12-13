@@ -76,7 +76,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "store": store(o["data"] as? String ?? "")
         case "http": http(id, o)
         case "import": importFiles(id)
-        case "export": save(o["text"] as? String ?? "", name: o["name"] as? String ?? "Notizblock.json")
+        case "export":
+            let data: Data
+            if let b = o["b64"] as? String, let d = Data(base64Encoded: b) { data = d }
+            else { data = (o["text"] as? String ?? "").data(using: .utf8) ?? Data() }
+            save(data, name: o["name"] as? String ?? "Notizblock.json")
         case "copy":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(o["text"] as? String ?? "", forType: .string)
@@ -233,15 +237,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         picker.show(relativeTo: r, of: web, preferredEdge: .minY)
     }
 
-    private func save(_ text: String, name: String) {
+    private func save(_ data: Data, name: String) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
+        if let t = UTType(filenameExtension: (name as NSString).pathExtension) { panel.allowedContentTypes = [t] }
         panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { [weak self] resp in
             guard resp == .OK, let u = panel.url else { return }
             do {
-                try text.write(to: u, atomically: true, encoding: .utf8)
-                self?.emit(["type": "toast", "msg": "Sicherung gespeichert"])
+                try data.write(to: u, options: .atomic)
+                self?.emit(["type": "toast", "msg": "Gespeichert: \(u.lastPathComponent)"])
             } catch {
                 self?.emit(["type": "toast", "msg": "Speichern ging nicht: \(error.localizedDescription)"])
             }
@@ -299,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         add(file, "Jetzt abgleichen", #selector(actSync(_:)), "s")
         file.addItem(.separator())
         add(file, "Simplenote / Sicherung importieren …", #selector(actImport(_:)), "o")
-        add(file, "Sicherung speichern …", #selector(actExport(_:)), "e", [.command, .shift])
+        add(file, "Exportieren …", #selector(actExport(_:)), "e", [.command, .shift])
         add(file, "Datenordner im Finder zeigen", #selector(showData(_:)), "")
         fileItem.submenu = file
         main.addItem(fileItem)

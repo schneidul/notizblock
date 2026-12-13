@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     WebView web;
     boolean pageReady = false;
     int importId, folderId;
-    String pendingExport;
+    byte[] pendingExport;
     String pendingShare;   // per "Teilen" hereingekommener Text
 
     @Override
@@ -139,7 +139,12 @@ public class MainActivity extends Activity {
                 case "store": writeData(o.optString("data")); break;
                 case "http": http(id, o); break;
                 case "import": pickImport(id); break;
-                case "export": export(o.optString("text"), o.optString("name", "Notizblock.json")); break;
+                case "export": {
+                    byte[] b = o.has("b64") ? android.util.Base64.decode(o.optString("b64"), android.util.Base64.DEFAULT)
+                            : o.optString("text").getBytes(StandardCharsets.UTF_8);
+                    export(b, o.optString("name", "Notizblock.json"), o.optString("mime", "application/octet-stream"));
+                    break;
+                }
                 case "copy": copy(o.optString("text")); break;
                 case "share": share(o.optString("text")); break;
                 case "open": openUrl(o.optString("url")); break;
@@ -318,11 +323,11 @@ public class MainActivity extends Activity {
         return n == null ? "Datei" : n;
     }
 
-    void export(String text, String name) {
-        pendingExport = text;
+    void export(byte[] data, String name, String mime) {
+        pendingExport = data;
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/json");
+        i.setType(mime);
         i.putExtra(Intent.EXTRA_TITLE, name);
         try { startActivityForResult(i, REQ_EXPORT); }
         catch (ActivityNotFoundException e) { pendingExport = null; emit("toast", "msg", "Keine Dateiablage gefunden"); }
@@ -395,12 +400,12 @@ public class MainActivity extends Activity {
             if (result == RESULT_OK && data != null) readImport(data);
             else reply(importId, "cancel", true);
         } else if (code == REQ_EXPORT) {
-            String text = pendingExport;
+            byte[] bytes = pendingExport;
             pendingExport = null;
-            if (result == RESULT_OK && data != null && data.getData() != null && text != null) {
+            if (result == RESULT_OK && data != null && data.getData() != null && bytes != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
-                    out.write(text.getBytes(StandardCharsets.UTF_8));
-                    emit("toast", "msg", "Sicherung gespeichert");
+                    out.write(bytes);
+                    emit("toast", "msg", "Gespeichert");
                 } catch (Exception e) {
                     emit("toast", "msg", "Speichern ging nicht: " + e.getMessage());
                 }
