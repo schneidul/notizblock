@@ -26,7 +26,7 @@ Unter **Releases** liegen immer die neuesten Dateien:
   - alles in einer Textdatei, oder als Webseite zum Drucken/PDF
   - einzelne Notiz als .txt, .md oder .html
 - **Abgleich zwischen Geräten** – wählbar in den Einstellungen:
-  - **Google Drive** (versteckter App-Bereich, die App sieht nur ihre eigene Datei)
+  - **Google Drive** (Ordner „Notizblock“ in deinem Drive, die App sieht nur ihre eigenen Dateien)
   - **Eigener Server** per WebDAV (Raspberry Pi, NAS …)
   - **Ordner** (z. B. ein eingebundenes Server-Laufwerk am Mac)
 
